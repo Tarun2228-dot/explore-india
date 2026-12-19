@@ -1,0 +1,8 @@
+import './seed/telangana'
+import './seed/andhra-pradesh'
+import './seed/karnataka'
+import './seed/tamil-nadu'
+import './seed/maharashtra'
+import './seed/kerala'
+import './seed/rajasthan'
+import './seed/goa'

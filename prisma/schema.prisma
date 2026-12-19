@@ -1,0 +1,438 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x", "debian-openssl-1.1.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ===== GEOGRAPHICAL HIERARCHY =====
+
+model Country {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  code      String   @unique // "IN"
+  states    State[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model State {
+  id            String   @id @default(cuid())
+  name          String
+  slug          String   @unique // "telangana"
+  code          String   // "TG"
+  type          StateType // STATE or UNION_TERRITORY
+  countryId     String
+  country       Country  @relation(fields: [countryId], references: [id])
+  districts     District[]
+  destinations  Destination[]
+  travelGuides  TravelGuide[]
+  description   String?
+  shortIntro    String?
+  heroImage     String?
+  destinationCount Int   @default(0)
+  isLaunched    Boolean  @default(false)
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([countryId])
+  @@index([slug])
+}
+
+enum StateType {
+  STATE
+  UNION_TERRITORY
+}
+
+model District {
+  id            String   @id @default(cuid())
+  name          String
+  slug          String   // "hyderabad"
+  stateId       String
+  state         State    @relation(fields: [stateId], references: [id])
+  cities        City[]
+  destinations  Destination[]
+  description   String?
+  heroImage     String?
+  destinationCount Int   @default(0)
+  latitude      Float?
+  longitude     Float?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([stateId, slug])
+  @@index([stateId])
+}
+
+model City {
+  id            String   @id @default(cuid())
+  name          String
+  slug          String
+  districtId    String
+  district      District @relation(fields: [districtId], references: [id])
+  destinations  Destination[]
+  latitude      Float?
+  longitude     Float?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([districtId, slug])
+  @@index([districtId])
+}
+
+// ===== DESTINATIONS =====
+
+model Destination {
+  id              String   @id @default(cuid())
+  name            String
+  slug            String   @unique
+  category        DestinationCategory
+  subCategory     String?
+  
+  // Geography
+  stateId         String
+  state           State    @relation(fields: [stateId], references: [id])
+  districtId      String
+  district        District @relation(fields: [districtId], references: [id])
+  cityId          String?
+  city            City?    @relation(fields: [cityId], references: [id])
+  address         String?
+  latitude        Float
+  longitude       Float
+  
+  // Content
+  shortDescription String
+  fullDescription  String?
+  history          String?
+  significance     String? // Cultural/religious
+  bestTimeToVisit  String?
+  visitDuration    String? // "2-3 hours"
+  
+  // Practical Info
+  visitingHours    String? // JSON: {"mon": "9:00-18:00", ...}
+  entryFee         String? // "Free" or "₹50 adults, ₹25 children"
+  entryFeeVerified Boolean @default(false)
+  
+  // Transport
+  howToReachRoad   String?
+  nearestRailway   String?
+  nearestAirport   String?
+  localTransport   String?
+  
+  // Facilities
+  facilities       String[] // ["parking", "restroom", "guide", "food"]
+  accessibility    String? // Wheelchair accessible info
+  accommodation    String? // Nearby hotels
+  foodOptions      String? // Local food
+  
+  // Relations
+  images           DestinationImage[]
+  nearbyDestinations DestinationNearby[] @relation("DestinationNearby")
+  nearbyDestinationsInverse DestinationNearby[] @relation("NearbyDestination")
+  itineraryStops   ItineraryStop[]
+  favorites        Favorite[]
+  recentlyViewed   RecentlyViewed[]
+  verificationLogs VerificationLog[]
+  travelTips       String?
+  safetyInfo       String?
+  officialWebsite  String?
+  sourceReferences String[] // Array of source URLs
+  lastVerifiedDate DateTime?
+  verificationStatus VerificationStatus @default(PENDING)
+  
+  // SEO & Meta
+  metaTitle        String?
+  metaDescription  String?
+  keywords         String[]
+  
+  // System
+  viewCount        Int      @default(0)
+  saveCount        Int      @default(0)
+  isFeatured       Boolean  @default(false)
+  isHiddenGem      Boolean  @default(false)
+  isPublished      Boolean  @default(false)
+  publishedAt      DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([stateId, districtId])
+  @@index([category])
+  @@index([slug])
+  @@index([isPublished, isFeatured])
+}
+
+enum DestinationCategory {
+  TEMPLE
+  HISTORICAL_MONUMENT
+  WATERFALL
+  LAKE
+  BEACH
+  MOUNTAIN_HILL
+  FOREST_WILDLIFE
+  CULTURAL_HERITAGE
+  ADVENTURE
+  FOOD_EXPERIENCE
+  HIDDEN_GEM
+  RELIGIOUS_OTHER
+  MUSEUM
+  FORT
+  PALACE
+  CAVE
+  ISLAND
+  RIVER
+  DAM_RESERVOIR
+  VIEWPOINT
+  PARK_GARDEN
+  OTHER
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  UNVERIFIED
+  OUTDATED
+}
+
+model DestinationImage {
+  id             String @id @default(cuid())
+  destinationId  String
+  destination    Destination @relation(fields: [destinationId], references: [id], onDelete: Cascade)
+  url            String
+  altText        String
+  caption        String?
+  isPrimary      Boolean @default(false)
+  sortOrder      Int @default(0)
+  credit         String? // Photographer credit
+  license        String? // License info
+  createdAt      DateTime @default(now())
+}
+
+model DestinationNearby {
+  id                  String @id @default(cuid())
+  destinationId       String
+  destination         Destination @relation("DestinationNearby", fields: [destinationId], references: [id], onDelete: Cascade)
+  nearbyDestinationId String
+  nearbyDestination   Destination @relation("NearbyDestination", fields: [nearbyDestinationId], references: [id], onDelete: Cascade)
+  distanceKm          Float
+  travelTimeMinutes   Int?
+  transportMode       String? // "road", "walk", "boat"
+  @@unique([destinationId, nearbyDestinationId])
+}
+
+// ===== TRAVEL PLANNER =====
+
+model Itinerary {
+  id          String @id @default(cuid())
+  userId      String
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  startDate   DateTime
+  endDate     DateTime
+  startLocation String? // "Hyderabad, Telangana"
+  startLat    Float?
+  startLng    Float?
+  isPublic    Boolean @default(false)
+  totalDistanceKm Float?
+  estimatedCost String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  days        ItineraryDay[]
+}
+
+model ItineraryDay {
+  id           String @id @default(cuid())
+  itineraryId  String
+  itinerary    Itinerary @relation(fields: [itineraryId], references: [id], onDelete: Cascade)
+  dayNumber    Int
+  date         DateTime
+  notes        String?
+  stops        ItineraryStop[]
+}
+
+model ItineraryStop {
+  id            String @id @default(cuid())
+  dayId         String
+  day           ItineraryDay @relation(fields: [dayId], references: [id], onDelete: Cascade)
+  destinationId String?
+  destination   Destination? @relation(fields: [destinationId], references: [id])
+  customName    String? // For non-destination stops
+  latitude      Float?
+  longitude     Float?
+  address       String?
+  startTime     String? // "09:00"
+  endTime       String? // "12:00"
+  durationMinutes Int?
+  travelFromPreviousKm Float?
+  travelFromPreviousMin Int?
+  transportMode String?
+  notes         String?
+  sortOrder     Int @default(0)
+}
+
+// ===== USER SYSTEM =====
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  passwordHash  String?
+  image         String?
+  emailVerified DateTime?
+  role          UserRole  @default(USER)
+  favorites     Favorite[]
+  itineraries   Itinerary[]
+  recentlyViewed RecentlyViewed[]
+  preferences   UserPreferences?
+  accounts      Account[]
+  sessions      Session[]
+  travelGuides  TravelGuide[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+enum UserRole {
+  USER
+  EDITOR
+  ADMIN
+  SUPER_ADMIN
+}
+
+model Favorite {
+  id             String @id @default(cuid())
+  userId         String
+  user           User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  destinationId  String
+  destination    Destination @relation(fields: [destinationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime @default(now())
+  @@unique([userId, destinationId])
+}
+
+model RecentlyViewed {
+  id             String @id @default(cuid())
+  userId         String
+  user           User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  destinationId  String
+  destination    Destination @relation(fields: [destinationId], references: [id], onDelete: Cascade)
+  viewedAt       DateTime @default(now())
+  @@index([userId, viewedAt])
+}
+
+model UserPreferences {
+  id                 String @id @default(cuid())
+  userId             String @unique
+  user               User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  preferredCategories DestinationCategory[]
+  travelStyle        String? // "budget", "luxury", "backpack", "family"
+  budgetRange        String? // "low", "medium", "high"
+  accessibilityNeeds Boolean @default(false)
+  notifications      Boolean @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+// ===== CONTENT MANAGEMENT =====
+
+model TravelGuide {
+  id          String @id @default(cuid())
+  title       String
+  slug        String @unique
+  excerpt     String
+  content     String // Markdown/HTML
+  coverImage  String?
+  authorId    String
+  author      User @relation(fields: [authorId], references: [id])
+  stateId     String?
+  state       State? @relation(fields: [stateId], references: [id])
+  tags        String[]
+  isPublished Boolean @default(false)
+  publishedAt DateTime?
+  viewCount   Int @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model HomepageSection {
+  id        String @id @default(cuid())
+  key       String @unique // "hero", "exploreByState", "popularDestinations", etc.
+  title     String
+  content   String // JSON configuration
+  isActive  Boolean @default(true)
+  sortOrder Int @default(0)
+  updatedAt DateTime @updatedAt
+}
+
+// ===== VERIFICATION & SOURCES =====
+
+model VerificationLog {
+  id              String @id @default(cuid())
+  destinationId   String
+  destination     Destination @relation(fields: [destinationId], references: [id], onDelete: Cascade)
+  fieldName       String // "entryFee", "visitingHours", etc.
+  oldValue        String?
+  newValue        String
+  sourceUrl       String?
+  sourceType      SourceType
+  verifiedBy      String // User ID
+  verifiedAt      DateTime @default(now())
+  notes           String?
+}
+
+enum SourceType {
+  OFFICIAL_WEBSITE
+  GOVERNMENT_PORTAL
+  TOURISM_BOARD
+  UNESCO
+  ASI
+  FIELD_VISIT
+  USER_REPORT
+  OTHER
+}
+
+// ===== ACCOUNT MODELS FOR NEXT-AUTH =====
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  user              User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expires      DateTime
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model NewsletterSubscriber {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
